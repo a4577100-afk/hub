@@ -1,0 +1,176 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+
+-- ===== キャラ安全取得 =====
+local function getCharacter()
+    return player.Character or player.CharacterAdded:Wait()
+end
+
+local character = getCharacter()
+local root = character:WaitForChild("HumanoidRootPart")
+
+player.CharacterAdded:Connect(function(char)
+    character = char
+    root = char:WaitForChild("HumanoidRootPart")
+end)
+
+-- ===== 設定 =====
+local BOARD_COUNT = 6
+local RADIUS = 6
+local ROTATION_SPEED = 1.5
+
+-- ===== 状態 =====
+local enabled = false
+local boards = {}
+local connection
+local angle = 0
+
+-- ===== UI作成（確実表示）=====
+local gui = Instance.new("ScreenGui")
+gui.Name = "BoardToggleGui"
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 160, 0, 60)
+frame.Position = UDim2.new(0.5, -80, 0.5, -30)
+frame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = frame
+
+-- ===== ボタン =====
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(1, -10, 1, -10)
+button.Position = UDim2.new(0, 5, 0, 5)
+button.Text = "Boards : OFF"
+button.TextScaled = true
+button.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+button.TextColor3 = Color3.new(1,1,1)
+button.AutoButtonColor = false
+button.Parent = frame
+
+local bcorner = Instance.new("UICorner")
+bcorner.CornerRadius = UDim.new(0, 6)
+bcorner.Parent = button
+
+-- ===== ドラッグ処理（確実）=====
+do
+    local dragging = false
+    local dragStart
+    local startPos
+
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and
+        (input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- ===== 板生成 =====
+local function createBoards()
+    for i = 1, BOARD_COUNT do
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(4, 1, 2)
+        part.Anchored = true
+        part.CanCollide = false
+        part.Material = Enum.Material.Wood
+        part.Color = Color3.fromRGB(170, 110, 60)
+        part.Parent = workspace
+        boards[i] = part
+    end
+end
+
+-- ===== 板削除 =====
+local function removeBoards()
+    for _, part in ipairs(boards) do
+        if part then
+            part:Destroy()
+        end
+    end
+    boards = {}
+end
+
+-- ===== ON =====
+local function enableBoards()
+    if enabled then return end
+    enabled = true
+
+    createBoards()
+
+    connection = RunService.RenderStepped:Connect(function(dt)
+        angle += ROTATION_SPEED * dt
+
+        if root then
+            for i, part in ipairs(boards) do
+                local offset = angle + (math.pi * 2 / BOARD_COUNT) * i
+                local x = math.cos(offset) * RADIUS
+                local z = math.sin(offset) * RADIUS
+
+                part.CFrame =
+                    root.CFrame
+                    * CFrame.new(x, 0, z)
+                    * CFrame.Angles(0, offset, 0)
+            end
+        end
+    end)
+
+    button.Text = "Boards : ON"
+    button.BackgroundColor3 = Color3.fromRGB(60, 180, 80)
+end
+
+-- ===== OFF =====
+local function disableBoards()
+    if not enabled then return end
+    enabled = false
+
+    if connection then
+        connection:Disconnect()
+        connection = nil
+    end
+
+    removeBoards()
+
+    button.Text = "Boards : OFF"
+    button.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+end
+
+-- ===== ボタン処理 =====
+button.MouseButton1Click:Connect(function()
+    if enabled then
+        disableBoards()
+    else
+        enableBoards()
+    end
+end)
